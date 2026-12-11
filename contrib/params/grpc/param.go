@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/url"
 	"strconv"
+	"time"
 
 	"buf.build/go/protovalidate"
 	"github.com/grpc-ecosystem/go-grpc-middleware/v2/interceptors/logging"
@@ -18,6 +19,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/keepalive"
 	"google.golang.org/grpc/reflection"
 	"google.golang.org/grpc/stats"
 )
@@ -30,6 +32,10 @@ type Server interface {
 
 	Serve(ctx context.Context) error
 }
+
+// KeepaliveMinTime is how often a client may ping the server, idle or not,
+// before the server drops it: clients detect a dead peer by these pings.
+const KeepaliveMinTime = 5 * time.Second
 
 func init() {
 	core.RegisterEnvParser(parseGRPCServer)
@@ -166,6 +172,10 @@ func newGRPCServer(logHandler slog.Handler, m metric.MeterProvider, t trace.Trac
 			validator.StreamServerInterceptor(v),
 		),
 		grpc.StatsHandler(grpcServerStats(m, t)),
+		grpc.KeepaliveEnforcementPolicy(keepalive.EnforcementPolicy{
+			MinTime:             KeepaliveMinTime,
+			PermitWithoutStream: true,
+		}),
 	}
 
 	srv := grpc.NewServer(opts...)
